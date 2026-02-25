@@ -15,6 +15,7 @@ WORKDIR /app
 
 COPY Makefile pyproject.toml uv.lock ./
 COPY .integration/ ./.integration/
+COPY sql_app/ ./sql_app/
 
 RUN uv sync --locked
 
