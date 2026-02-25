@@ -116,3 +116,38 @@ def get(
     data = response.json()
 
     assert data == expected
+
+
+def get_by_user(
+    client: TestClient,
+    user_id: str,
+    token: str,
+    expected: List[_ExpectedItem],
+    date: Optional[str] = None,
+    done: Optional[bool] = None,
+) -> None:
+    """assert get user items
+
+    Args:
+        client: test client
+        user_id: id of owner user
+        token: token of user
+        expected: expected items
+        date: date to filter
+        done: done to filter
+    """
+    params: Dict[str, str] = {}
+    if date is not None:
+        params["date"] = date
+    if done is not None:
+        params["done"] = str(done)
+
+    response = client.get(
+        f"/users/{user_id}/items",
+        headers={"X-API-TOKEN": token},
+        params=params,
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+
+    assert data == expected

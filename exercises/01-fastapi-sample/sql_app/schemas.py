@@ -46,3 +46,13 @@ class User(UserBase):
     items: List[Item] = []
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class UserCreated(User):
+    token: str
+
+
+class DeleteUserResult(BaseModel):
+    id: int
+    reassigned_to: int | None = None
+    reassigned_items: int

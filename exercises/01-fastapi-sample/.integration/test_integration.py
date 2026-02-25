@@ -36,6 +36,12 @@ def test_unauthorized(client: TestClient) -> None:
     response = client.get("/items")
     assert response.status_code == 401, response.text
 
+    response = client.get(f"/users/{dummy_id}/items")
+    assert response.status_code == 401, response.text
+
+    response = client.delete(f"/users/{dummy_id}")
+    assert response.status_code == 401, response.text
+
 
 @pytest.mark.usefixtures("test_db")
 def test_happy_path(client: TestClient, db_session: Session) -> None:
@@ -155,6 +161,25 @@ def test_happy_path(client: TestClient, db_session: Session) -> None:
         client, token1, [expected_item5, expected_item3], date="20230103"
     )
     assertions.item.get(client, token1, [expected_item3], date="20230103", done=True)
+    assertions.item.get_by_user(
+        client,
+        user_id1,
+        token1,
+        [expected_item3, expected_item2, expected_item1],
+    )
+    assertions.item.get_by_user(
+        client,
+        user_id2,
+        token2,
+        [expected_item5, expected_item4],
+    )
+    assertions.item.get_by_user(
+        client,
+        user_id2,
+        token1,
+        [expected_item4],
+        done=True,
+    )
 
     # 3. delete user
     assertions.user.delete(client, user_id2, token1)
@@ -169,3 +194,26 @@ def test_happy_path(client: TestClient, db_session: Session) -> None:
     expected_item4["owner_id"] = user_id3
     expected_item5["owner_id"] = user_id3
     assertions.item.get(client, token3, ordered_full_items)
+
+
+@pytest.mark.usefixtures("test_db")
+def test_delete_last_active_user_with_items_returns_409(client: TestClient) -> None:
+    email = "lonely-user@example.com"
+    user_id, token = assertions.user.post(client, email, "singleactive")
+    assertions.user.get(client, user_id, email, token)
+
+    assertions.item.post(
+        client,
+        user_id,
+        token,
+        "Lonely Item",
+        "No user can take this item",
+    )
+
+    response = client.delete(
+        f"/users/{user_id}",
+        headers={"X-API-TOKEN": token},
+    )
+    assert response.status_code == 409, response.text
+
+    assertions.user.get(client, user_id, email, token)

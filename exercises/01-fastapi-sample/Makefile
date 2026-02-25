@@ -4,7 +4,6 @@
 
 PYTHON_VERSION?=3.13
 IMAGE_NAME=abeja-coding-interview-sql-app:test
-VOLUME=$(PWD)/sql_app:/app/sql_app
 
 dev:
 	uv run uvicorn sql_app.main:app --reload
@@ -13,7 +12,7 @@ run:
 	uv run uvicorn sql_app.main:app --host 0.0.0.0 --port 8000
 
 test-unit:
-	uv run pytest
+	uv run pytest sql_app/tests
 
 test-integration:
 	uv run pytest .integration
@@ -43,10 +42,10 @@ docker-build:
 	docker image build --no-cache --tag ${IMAGE_NAME} . --build-arg PYTHON_VERSION=${PYTHON_VERSION}
 
 docker-run:
-	docker container run -it -v ${VOLUME} --rm ${IMAGE_NAME}
+	docker container run --rm ${IMAGE_NAME}
 
 docker-run-unit:
-	docker container run -it -v ${VOLUME} --rm ${IMAGE_NAME} make test-unit
+	docker container run --rm ${IMAGE_NAME} make test-unit
 
 docker-run-integration:
-	docker container run -it -v ${VOLUME} --rm ${IMAGE_NAME} make test-integration
+	docker container run --rm ${IMAGE_NAME} make test-integration
