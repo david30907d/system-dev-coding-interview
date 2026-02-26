@@ -1,4 +1,4 @@
-# FastAPI ToDo API 雲端架構設計（GCP）
+# FastAPI ToDo API 雲端架構設計（GCP / AWS）
 
 ## 1. 目標與非目標
 
@@ -114,3 +114,75 @@
 - 認證機制升級：從固定 token 演進到短效 JWT + refresh token。
 - 審計需求：導入 Audit Log（誰在何時做了刪除/轉移）。
 - 多租戶隔離：DB schema 隔離或 row-level security。
+
+## 9. AWS 版本（對等方案）
+
+### 9.1 建議架構總覽（AWS）
+
+### 核心元件
+- Edge: `Route 53` + `CloudFront` + `AWS WAF`（含 Shield Standard）
+- Load balancing: `Application Load Balancer (ALB)`
+- Compute: `Amazon ECS on Fargate`（容器化 FastAPI）
+- Database: `Amazon RDS for PostgreSQL`（正式環境建議 Multi-AZ）
+- Secret 管理: `AWS Secrets Manager`（必要時搭配 `SSM Parameter Store`）
+- Network Security: `VPC` 私有子網 + `Security Group`（DB 不對公網）
+- Observability: `CloudWatch Logs`、`CloudWatch Metrics/Alarms`、`AWS X-Ray`
+- CI/CD: `CodePipeline` + `CodeBuild` + `Amazon ECR` + `CodeDeploy`（ECS 部署）
+
+### 資料流（請求路徑）
+1. Client 請求進入 `CloudFront`。  
+2. 經 `AWS WAF` 檢查後轉送到 `ALB`。  
+3. `ALB` 轉送到私有子網中的 `ECS/Fargate` 服務。  
+4. 應用程式從 `Secrets Manager` 讀取 DB 設定，連線到私有子網的 `RDS PostgreSQL`。  
+5. logs/metrics/traces 匯入 CloudWatch / X-Ray 並設定告警。
+
+### 9.2 各層設計與理由（AWS）
+
+### 應用層（ECS on Fargate）
+- 優點
+  - 不需自行管理 EC2 節點，保留容器編排彈性。
+  - 可透過 Service Auto Scaling 依 CPU/Memory/ALB RequestCount 擴縮。
+- 設定建議
+  - 最小 task 數: 1~2（降低冷啟動與部署風險）
+  - 最大 task 數: 依壓測結果調整（例如 20 起）
+  - Health check 使用現有 `/health-check`
+
+### 資料層（RDS for PostgreSQL）
+- 生產環境不建議 SQLite（單機檔案 DB，不利擴展與 HA）。
+- 建議
+  - 啟用自動備份與 PITR
+  - 正式環境採 Multi-AZ
+  - 透過連線池與 autoscaling 上限控制連線數
+
+### 網路與安全
+- ECS Task 與 RDS 放在私有子網，RDS 不配置 Public IP。
+- Security Group 僅允許來自 App SG 的 5432 連線。
+- IAM 最小權限
+  - ECS Task Role: 讀取指定 Secrets
+  - 部署角色: 僅具備必要 ECR/ECS/CodeDeploy 權限
+
+### 可觀測性與運維
+- Logging: 結構化 JSON log（request_id、status_code、latency）
+- Metrics: P95/P99 latency、5xx ratio、CPU/Memory、DB 連線與慢查詢
+- Alerting: 5xx、延遲、RDS 資源/連線高水位告警
+
+### 9.3 部署流程（AWS CI/CD）
+
+1. 開發者 push 到 `main`。  
+2. `CodePipeline` 觸發 `CodeBuild` 執行測試與映像建置。  
+3. 映像推送到 `Amazon ECR`。  
+4. `CodeDeploy` 對 ECS 進行滾動或藍綠部署。  
+5. 先小流量（例如 5%）驗證，再全量切換。  
+6. 指標異常時自動/手動回滾到前一版 task definition。
+
+### 9.4 GCP 與 AWS 服務對照
+
+| 能力 | GCP | AWS |
+| --- | --- | --- |
+| DNS / Edge | Cloud Load Balancing + Cloud Armor | Route 53 + CloudFront + AWS WAF |
+| 應用運算 | Cloud Run | ECS on Fargate |
+| 關聯式資料庫 | Cloud SQL for PostgreSQL | RDS for PostgreSQL |
+| Secret 管理 | Secret Manager | Secrets Manager |
+| 可觀測性 | Cloud Logging / Monitoring / Trace | CloudWatch / X-Ray |
+| 映像倉庫 | Artifact Registry | Amazon ECR |
+| CI/CD | Cloud Build | CodePipeline + CodeBuild + CodeDeploy |
