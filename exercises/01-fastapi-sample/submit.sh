@@ -46,9 +46,23 @@ make docker-run
 # archive target files
 
 temp_dir=$(mktemp -d)
+repo_root=$(git rev-parse --show-toplevel)
 
-# Copy files respecting .gitignore patterns
-rsync -a --exclude-from=../../.gitignore --exclude-from=.gitignore ../.. "$temp_dir"
+# Copy tracked + non-ignored files to avoid rsync archive-mode issues on macOS.
+while IFS= read -r -d '' relative_path; do
+    src_path="$repo_root/$relative_path"
+    dst_path="$temp_dir/$relative_path"
+    mkdir -p "$(dirname "$dst_path")"
+
+    if [[ -d "$src_path" ]]; then
+        mkdir -p "$dst_path"
+    else
+        cp -pP "$src_path" "$dst_path"
+    fi
+done < <(git -C "$repo_root" ls-files --cached --others --exclude-standard -z)
+
+# Preserve repository metadata so downstream git commands still work.
+cp -R "$repo_root/.git" "$temp_dir/.git"
 echo "copied target files to $temp_dir"
 
 pushd "$temp_dir" > /dev/null
